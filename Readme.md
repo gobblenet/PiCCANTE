@@ -219,6 +219,10 @@ version         - Display version information (version)
 wifi            - Manage WiFi settings (wifi info | wifi connect <ssid> <password> | wifi ap <ssid> <password> <channel> | wifi disable)
 ```
 
+### 🖥️ Console GUI
+
+Prefer buttons over typing commands? [`tools/console-gui`](./tools/console-gui) is a small local web page with a live terminal and controls for CAN buses, settings, WiFi and Telnet over USB.
+
 ## ❓ Frequently Asked Questions
 
 ### 🔄 Why only CAN2.0B and not CAN FD/XL?
