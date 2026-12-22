@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PiCCANTE Console</title>
+<style>
+  :root {
+    --bg: #0f1216; --panel: #171b21; --panel2: #1d222a; --line: #2a313b;
+    --text: #e6e9ee; --muted: #8b95a3; --accent: #4aa3ff; --ok: #3ccf7a;
+    --warn: #f0b429; --bad: #ef5350; --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
+         display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 18px;
+           border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; letter-spacing: .2px; }
+  .conn { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--bad); }
+  .dot.on { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  .spacer { flex: 1; }
+  .unsaved { display: none; align-items: center; gap: 10px; color: var(--warn); }
+  .unsaved.show { display: flex; }
+  main { flex: 1; display: grid; grid-template-columns: 400px 1fr; min-height: 0; }
+  aside { overflow-y: auto; padding: 14px; border-right: 1px solid var(--line); display: flex;
+          flex-direction: column; gap: 14px; }
+  section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  section.card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted);
+                    margin: 0 0 10px; font-weight: 600; display: flex; align-items: center; }
+  section.card h2 .spacer { flex: 1; }
+  .bus { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 10px; }
+  .bus + .bus { margin-top: 10px; }
+  .bus-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .bus-head b { font-size: 15px; }
+  .pill { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: #333a44; color: var(--muted); }
+  .pill.on { background: rgba(60,207,122,.15); color: var(--ok); }
+  .bus-hint { color: var(--muted); font-size: 12px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
+  .stat { background: var(--bg); border-radius: 4px; padding: 4px 6px; }
+  .stat span { display: block; font-size: 10px; color: var(--muted); text-transform: uppercase; }
+  .stat b { font-family: var(--mono); font-size: 13px; font-weight: 500; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row + .row { margin-top: 8px; }
+  .row label { flex: 1; color: var(--muted); }
+  select, input[type=number], input[type=text] {
+    background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px;
+    padding: 5px 8px; font: inherit; }
+  input[type=number] { width: 80px; }
+  button { background: #2a3340; color: var(--text); border: 1px solid #36404e; border-radius: 5px;
+           padding: 5px 12px; font: inherit; cursor: pointer; }
+  button:hover:not(:disabled) { background: #333e4d; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #06121f; font-weight: 600; }
+  button.danger { color: #ffb3b1; border-color: #5a3132; }
+  button.small { padding: 2px 8px; font-size: 12px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .term-wrap { display: flex; flex-direction: column; min-height: 0; padding: 14px; gap: 10px; }
+  .term-tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .term-tools .label { color: var(--muted); font-size: 12px; margin-right: 4px; }
+  #term { flex: 1; margin: 0; overflow-y: auto; background: #0a0c0f; border: 1px solid var(--line);
+          border-radius: 8px; padding: 12px; font: 13px/1.45 var(--mono); white-space: pre-wrap;
+          word-break: break-word; color: #cfd6df; }
+  #term .sent { color: var(--accent); }
+  #term .sys { color: var(--muted); font-style: italic; }
+  #term .err { color: var(--bad); }
+  form.prompt { display: flex; gap: 8px; }
+  form.prompt input { flex: 1; font-family: var(--mono); padding: 8px 10px; }
+  #wifiCard input[type=text], #wifiCard input[type=password] { width: 190px; }
+  #wifiCard select#wMode { width: 190px; }
+  input[type=password] { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; font: inherit; }
+  #wMsg.err { color: var(--bad); }
+  .muted { color: var(--muted); }
+  .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  @media (max-width: 820px) {
+    main { display: block; overflow-y: auto; }
+    aside { border-right: 0; overflow: visible; }
+    .term-wrap { height: 80vh; }
+    header { flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>PiCCANTE Console</h1>
+  <div class="conn"><span id="dot" class="dot"></span><span id="connText">Connecting…</span></div>
+  <div class="spacer"></div>
+  <div id="unsaved" class="unsaved">Changes aren't saved to flash yet <button class="primary" data-cmd="save">Save</button></div>
+</header>
+
+<main>
+  <aside>
+    <section class="card">
+      <h2>CAN buses <span class="spacer"></span>
+        <label class="muted" style="text-transform:none;letter-spacing:0;font-weight:400;font-size:12px">
+          <input type="checkbox" id="auto" checked> auto-refresh</label>
+      </h2>
+      <div id="buses"><div class="muted">Waiting for the Pico…</div></div>
+    </section>
+
+    <section class="card">
+      <h2>Device settings</h2>
+      <div class="row">
+        <label for="idle">Idle sleep</label>
+        <select id="idleMode"><option value="off">Off</option><option value="on">After</option></select>
+        <input type="number" id="idle" min="1" max="1440" value="5"> <span class="muted">min</span>
+      </div>
+      <div class="row">
+        <label for="led">LED</label>
+        <select id="led"><option value="0">Off</option><option value="1">Power</option>
+          <option value="2">CAN activity</option><option value="3">Mode 3</option></select>
+      </div>
+      <div class="row">
+        <label for="log">Log level</label>
+        <select id="log"><option value="0">Debug</option><option value="1">Info</option>
+          <option value="2">Warning</option><option value="3">Error</option></select>
+      </div>
+      <div class="row">
+        <label for="lock">Lock bitrate (ignore SLCAN/GVRET changes)</label>
+        <select id="lock"><option value="off">No</option><option value="on">Yes</option></select>
+      </div>
+      <div class="row">
+        <label for="elm">ELM327 emulator bus</label>
+        <select id="elm"></select>
+      </div>
+      <div class="row">
+        <label for="echo">Console echo</label>
+        <select id="echo"><option value="on">On</option><option value="off">Off</option></select>
+      </div>
+      <div class="note">Each change is sent when you pick it. Press Save to keep it after a restart.</div>
+    </section>
+
+    <section class="card" id="wifiCard" hidden>
+      <h2>Wi-Fi <span class="spacer"></span><span class="pill" id="wifiPill">Off</span></h2>
+      <div class="note" id="wifiInfo" style="margin:0 0 10px"></div>
+      <div class="row"><label for="wMode">Mode</label>
+        <select id="wMode"><option value="off">Off</option>
+          <option value="ap">Access point (Pico makes a network)</option>
+          <option value="join">Join a Wi-Fi network</option></select></div>
+      <form id="wForm" autocomplete="off">
+        <div class="row"><label for="wSsid">Network name</label><input type="text" id="wSsid" maxlength="32"></div>
+        <div class="row"><label for="wPass">Password</label>
+          <input type="password" id="wPass" maxlength="63" autocomplete="new-password"></div>
+        <div class="row"><label for="wShow">Show password</label><input type="checkbox" id="wShow"></div>
+        <div class="row" id="wChRow"><label for="wCh">Channel</label><select id="wCh"></select></div>
+        <div class="note" id="wHint"></div>
+      </form>
+      <div class="row" style="margin-top:10px"><label id="wMsg" role="status"></label>
+        <button class="primary" id="wApply" type="submit" form="wForm">Apply</button></div>
+      <div class="row" style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px">
+        <label for="tel">Telnet console</label>
+        <select id="tel"><option value="off">Off</option><option value="on">On</option></select>
+        <input type="number" id="telPort" min="1" max="65535" value="23" aria-label="Telnet port"></div>
+      <div class="note">Telnet has no password: anyone on the same network can control the Pico.</div>
+    </section>
+
+    <section class="card">
+      <h2>Device</h2>
+      <div class="actions">
+        <button class="primary" data-cmd="save">Save to flash</button>
+        <button data-cmd="version">Version</button>
+        <button data-cmd="sys_stats">System stats</button>
+        <button class="danger" id="resetBtn">Restart Pico</button>
+      </div>
+      <div class="note" id="versionLine"></div>
+    </section>
+  </aside>
+
+  <div class="term-wrap">
+    <div class="term-tools">
+      <span class="label">Quick:</span>
+      <button class="small" data-cmd="help">help</button>
+      <button class="small" data-cmd="can_status">can_status</button>
+      <button class="small" data-cmd="settings">settings</button>
+      <button class="small" data-cmd="version">version</button>
+      <button class="small" data-cmd="sys_stats">sys_stats</button>
+      <span class="spacer" style="flex:1"></span>
+      <button class="small" id="clearBtn">Clear</button>
+    </div>
+    <pre id="term"></pre>
+    <form class="prompt" id="prompt">
+      <input id="input" type="text" autocomplete="off" spellcheck="false"
+             placeholder="Type a PiCCANTE command, e.g. can_status  (↑/↓ for history)">
+      <button class="primary" type="submit">Send</button>
+    </form>
+  </div>
+</main>
+
+<script>
+const BITRATES = [33333, 50000, 83333, 100000, 125000, 250000, 500000, 800000, 1000000];
+const HINTS = { 0: "Default wiring: RX GP4 · TX GP5", 1: "Default wiring: RX GP7 · TX GP8",
+                2: "Default wiring: RX GP10 · TX GP11" };
+const $ = (id) => document.getElementById(id);
+const term = $("term");
+let connected = false, busy = false, unsaved = false, buses = [], elmPrefix = "", stuck = false;
+
+// ---------- terminal ----------
+function clean(s) {
+  return s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r\n?/g, "\n")
+          .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "");
+}
+function write(text, cls) {
+  const atBottom = term.scrollHeight - term.scrollTop - term.clientHeight < 40;
+  if (cls) { const s = document.createElement("span"); s.className = cls; s.textContent = text; term.append(s); }
+  else term.append(document.createTextNode(text));
+  if (term.textContent.length > 400000) term.textContent = term.textContent.slice(-200000);
+  if (atBottom) term.scrollTop = term.scrollHeight;
+}
+function sysLine(t, cls = "sys") {
+  if (term.textContent && !term.textContent.endsWith("\n")) write("\n");
+  write(t + "\n", cls);
+}
+
+// ---------- server ----------
+async function send(cmd, { quiet = false } = {}) {
+  const r = await fetch("/api/cmd", { method: "POST", headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({ cmd, quiet }) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j.output;
+}
+// Visible command: shows in the terminal, then refreshes the panels.
+const CHANGES = /^(can_enable|can_disable|can_bitrate|idle_timeout|led_mode|log_level|can_lock_rate|elm|echo|wifi|telnet)\b/;
+async function run(cmd) {
+  // Typed Wi-Fi commands go the safe way too: password hidden, failed joins handled.
+  const w = cmd.match(/^wifi (connect|ap) (\S+) (.+)$/);
+  if (w) {
+    const ap = w[1] === "ap", p = ap ? w[3].split(" ") : [w[3]];
+    return startWifi({ action: ap ? "ap" : "join", ssid: w[2], password: p[0], channel: p[1] });
+  }
+  if (!connected) { sysLine("Not connected to the Pico.", "err"); return; }
+  if (CHANGES.test(cmd)) setUnsaved(true);
+  try { await send(cmd); if (/^save\b/.test(cmd)) setUnsaved(false); } catch (e) { sysLine(String(e.message || e), "err"); }
+  if (!/^(reset|sleep)\b/.test(cmd)) refresh();
+}
+// Reply without echo line, for parsing.
+function body(cmd, out) {
+  const lines = clean(out).split("\n");
+  if (lines.length && lines[0].trim().startsWith(cmd)) lines.shift();
+  return lines.join("\n");
+}
+
+// ---------- status panels ----------
+function parseStatus(t) {
+  const out = [];
+  for (const m of t.matchAll(/Bus (\d+):\s*\n([\s\S]*?)(?=\nBus \d+:|$)/g)) {
+    const b = { id: +m[1], enabled: /Status:\s*Enabled/.test(m[2]) };
+    const g = (re) => { const x = m[2].match(re); return x ? x[1] : ""; };
+    b.bitrate = +g(/Bitrate:\s*(\d+)/) || 0;
+    b.rxBuf = g(/RX buffered:\s*(\d+)/); b.txBuf = g(/TX buffered:\s*(\d+)/);
+    b.rx = g(/RX total:\s*(\d+)/); b.tx = g(/TX total:\s*(\d+)/);
+    b.errs = g(/Parse errors:\s*(\d+)/);
+    out.push(b);
+  }
+  return out;
+}
+function parseSettings(t) {
+  const g = (re) => { const x = t.match(re); return x ? x[1].trim() : null; };
+  return { echo: g(/Echo:\s*(\w+)/), log: g(/Log level:\s*(\d)/), led: g(/LED mode:\s*(\d)/),
+           buses: g(/CAN buses:\s*(\d+)/), lock: g(/CAN speed lock:\s*(\w+)/),
+           idle: g(/Idle timeout:\s*([^\n]+)/), elm: g(/ELM327 CAN bus:\s*(\d+)/),
+           elmIf: g(/ELM327 interface:\s*(\w+)/), pin: g(/Bluetooth PIN:\s*(\S+)/),
+           wifi: g(/WiFi mode:\s*([^\n]+)/), ssid: g(/WiFi SSID:[ \t]*([^\n]*)/), ch: g(/WiFi Channel[^:]*:\s*(\d+)/),
+           telnet: g(/Telnet:\s*(\w+)/), telPort: g(/Telnet port:\s*(\d+)/) };
+}
+function renderBuses(list) {
+  const el = $("buses");
+  if (!list.length) { el.innerHTML = '<div class="muted">No bus information.</div>'; return; }
+  if (el.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return; // menu open
+  // Keep a user's in-progress bitrate choice when re-rendering.
+  const picked = {};
+  el.querySelectorAll("select[data-bus]").forEach(s => picked[s.dataset.bus] = s.dataset.touched ? s.value : null);
+  el.innerHTML = "";
+  for (const b of list) {
+    const d = document.createElement("div");
+    d.className = "bus";
+    const rate = picked[b.id] ?? String(b.bitrate || 500000);
+    const opts = [...new Set([...BITRATES, b.bitrate].filter(Boolean))].sort((a, z) => a - z)
+      .map(r => `<option value="${r}" ${String(r) === String(rate) ? "selected" : ""}>${r >= 1000 ? (r / 1000) + " k" : r}</option>`).join("");
+    d.innerHTML = `
+      <div class="bus-head"><b>Bus ${b.id}</b>
+        <span class="pill ${b.enabled ? "on" : ""}">${b.enabled ? "Enabled · " + (b.bitrate / 1000) + " kbps" : "Disabled"}</span></div>
+      <div class="bus-hint">${HINTS[b.id] || ""}</div>
+      ${b.enabled ? `<div class="stats">
+        <div class="stat"><span>RX</span><b>${b.rx}</b></div><div class="stat"><span>TX</span><b>${b.tx}</b></div>
+        <div class="stat"><span>Buffered</span><b>${b.rxBuf}/${b.txBuf}</b></div>
+        <div class="stat"><span>Errors</span><b>${b.errs}</b></div></div>` : ""}
+      <div class="row"><label>Bitrate</label><select data-bus="${b.id}">${opts}</select>
+        <button data-act="enable">${b.enabled ? "Apply" : "Enable"}</button>
+        ${b.enabled ? '<button data-act="disable" class="danger">Disable</button>' : ""}</div>`;
+    const sel = d.querySelector("select");
+    if (picked[b.id]) sel.dataset.touched = "1";
+    sel.onchange = () => { sel.dataset.touched = "1"; sel.blur(); };
+    d.querySelector('[data-act="enable"]').onclick = () => {
+      delete sel.dataset.touched; run(`can_enable ${b.id} ${sel.value}`); };
+    const dis = d.querySelector('[data-act="disable"]');
+    if (dis) dis.onclick = () => run(`can_disable ${b.id}`);
+    el.append(d);
+  }
+  if ($("elm").options.length !== list.length) $("elm").innerHTML = list.map(b => `<option value="${b.id}">can${b.id}</option>`).join("");
+}
+function applySettings(s) {
+  // Pico W builds need the interface too: elm <usb|bt PIN|wifi> <bus>
+  const i = (s.elmIf || "").toLowerCase();
+  elmPrefix = !i ? "" : i.startsWith("b") ? `bt ${s.pin} ` : i + " ";
+  if (document.activeElement && document.activeElement.closest("aside section:nth-of-type(2)")) return;
+  if (s.idle) {
+    const off = /off|disabled/i.test(s.idle);
+    $("idleMode").value = off ? "off" : "on";
+    $("idle").disabled = off;
+    if (!off) $("idle").value = parseInt(s.idle) || 5;
+  }
+  if (s.led !== null) $("led").value = s.led;
+  if (s.log !== null) $("log").value = s.log;
+  if (s.lock) $("lock").value = /enabled|on/i.test(s.lock) ? "on" : "off";
+  if (s.elm !== null) $("elm").value = s.elm;
+  if (s.echo) $("echo").value = /on/i.test(s.echo) ? "on" : "off";
+}
+async function refresh() {
+  if (!connected || busy || wifiBusy || stuck) return;
+  busy = true;
+  try {
+    const st = body("can_status", await send("can_status", { quiet: true }));
+    const max = +(st.match(/Max supported buses:\s*(\d+)/) || [])[1] || 3;
+    buses = parseStatus(st).filter(b => b.id < max);   // RP2040 boards list a bus they can't run
+    renderBuses(buses);
+    const s = parseSettings(body("settings", await send("settings", { quiet: true })));
+    applySettings(s);
+    await applyWifi(s);
+  } catch (e) { /* the next event or tick will retry */ }
+  finally { busy = false; }
+}
+async function loadVersion() {
+  try {
+    const v = body("version", await send("version", { quiet: true }));
+    const m = v.match(/version:\s*(\S+)/i), d = v.match(/Build date:\s*([^\n]+)/i);
+    $("versionLine").textContent = m ? `Firmware ${m[1]}${d ? " · built " + d[1].trim() : ""}` : "";
+  } catch (e) {}
+}
+
+// ---------- Wi-Fi ----------
+let wifiMode = "off", wifiBusy = false, wifiTouched = false;
+for (let i = 1; i <= 13; i++) $("wCh").add(new Option(i, i));
+function wifiForm() {
+  const m = $("wMode").value;
+  $("wForm").hidden = m === "off";
+  $("wChRow").hidden = m !== "ap";
+  $("wHint").textContent = m === "ap"
+    ? "Name and password can't contain spaces. Password: at least 8 characters."
+    : "2.4 GHz WPA2 networks only, and the name can't contain spaces. If joining fails, the Pico must be unplugged and plugged back in.";
+}
+function wifiMsg(t, err) { $("wMsg").textContent = t; $("wMsg").classList.toggle("err", !!err); }
+async function applyWifi(s) {
+  $("wifiCard").hidden = s.wifi === null;                    // plain Pico: no Wi-Fi
+  if (s.wifi === null) return;
+  wifiMode = /off|^0/i.test(s.wifi) ? "off" : "join";          // refined from "wifi info" below
+  let info = "", ip = "", dead = false;
+  if (wifiMode !== "off") {
+    const t = body("wifi info", await send("wifi info", { quiet: true }));
+    const g = (re) => (t.match(re) || [])[1] || "";
+    if (/WiFi Mode:\s*Access/i.test(t)) wifiMode = "ap";
+    ip = g(/IP Address:\s*([\d.]+)/);
+    if (ip === "0.0.0.0") ip = "";
+    dead = wifiMode === "ap" && !ip;                         // firmware says "ap" even if the radio failed
+    const rssi = g(/RSSI:\s*(-?\d+)/);
+    info = `${wifiMode === "ap" ? "Network" : "Joined"}: ${s.ssid}` + (wifiMode === "join" && ip && rssi ? ` · ${rssi} dBm` : "");
+  }
+  $("wifiPill").textContent = wifiMode === "off" ? "Off" : dead ? "Radio not running" : wifiMode === "ap" ? "Access point" : ip ? "Connected" : "Not connected";
+  $("wifiPill").classList.toggle("on", !!ip);
+  $("wifiInfo").textContent = info + (dead ? " · the Pico reports no IP address, so the network isn't on the air. Likely cause: too many CAN buses. set_num_busses 1 should free the radio, but it turns off bus 1 and restarts the Pico." : "");
+  if (ip) {
+    const a = document.createElement("a");
+    a.href = `http://${ip}/`; a.target = "_blank"; a.rel = "noopener"; a.textContent = ip; a.style.color = "var(--accent)";
+    $("wifiInfo").append(" · ", a);
+  }
+  if (!wifiTouched && !wifiBusy) {
+    $("wMode").value = wifiMode; $("wSsid").value = s.ssid || ""; $("wCh").value = s.ch || 1; wifiForm();
+  }
+  if (document.activeElement !== $("telPort")) $("telPort").value = s.telPort || 23;
+  if (document.activeElement !== $("tel")) $("tel").value = /enabled/i.test(s.telnet || "") ? "on" : "off";
+}
+async function startWifi(req) {
+  if (wifiBusy) return;
+  wifiBusy = true; $("wApply").disabled = true;
+  wifiMsg(req.action === "join" ? "Joining… (up to 45 s)" : "Starting…");
+  try {
+    const r = await fetch("/api/wifi", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...req, stop_first: wifiMode !== "off" }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    if (j.stuck) throw new Error("Couldn't join. Unplug the Pico, plug it back in, then check the name and password.");
+    if (!j.ok) throw new Error("That didn't work. See the terminal.");
+    setUnsaved(true); wifiTouched = false; $("wPass").value = "";
+    wifiMsg(req.action === "join" ? "Joined" : "Access point requested");
+  } catch (e) { wifiMsg(e.message, true); }
+  finally { wifiBusy = false; $("wApply").disabled = !connected; }
+  refresh();
+}
+["wMode", "wSsid", "wPass", "wCh"].forEach(id => $(id).addEventListener("input", () => { wifiTouched = true; wifiMsg(""); wifiForm(); }));
+$("wShow").onchange = () => $("wPass").type = $("wShow").checked ? "text" : "password";
+$("wForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const m = $("wMode").value;
+  if (m === "off") { wifiTouched = false; $("wPass").value = ""; await run("wifi disable"); wifiMsg("Wi-Fi off"); return; }
+  startWifi({ action: m, ssid: $("wSsid").value.trim(), password: $("wPass").value, channel: $("wCh").value });
+};
+$("tel").onchange = () => run(`telnet ${$("tel").value === "on" ? "enable" : "disable"}`);
+$("telPort").onchange = () => { if ($("tel").value === "on") run(`telnet ${+$("telPort").value}`); };
+wifiForm();
+
+// ---------- unsaved indicator ----------
+function setUnsaved(v) { unsaved = v; $("unsaved").classList.toggle("show", v); }
+
+// ---------- connection ----------
+function setConn(s) {
+  const was = connected;
+  connected = !!s.connected; stuck = !!s.stuck;
+  $("dot").classList.toggle("on", connected);
+  $("connText").textContent = stuck ? `${s.port} is stuck joining Wi-Fi: unplug the Pico and plug it back in` : connected ? `Connected · ${s.port}` : "Not connected — waiting for the Pico…";
+  document.querySelectorAll("[data-cmd], #resetBtn, #wApply, #prompt button").forEach(b => b.disabled = !connected || stuck || (b.id === "wApply" && wifiBusy));
+  if (connected && !was) { sysLine(`— connected on ${s.port} —`); refresh(); loadVersion(); }
+  if (!connected && was) sysLine("— disconnected (the Pico restarted or was unplugged); reconnecting… —");
+}
+function listen() {
+  const es = new EventSource("/api/events");
+  es.addEventListener("status", e => setConn(JSON.parse(e.data)));
+  es.addEventListener("data", e => write(clean(JSON.parse(e.data))));
+  es.addEventListener("sent", e => write(JSON.parse(e.data), "sent"));
+  es.onerror = () => { setConn({ connected: false }); };
+}
+
+// ---------- controls ----------
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-cmd]");
+  if (b) run(b.dataset.cmd);
+});
+$("resetBtn").onclick = () => {
+  if (confirm(unsaved ? "Restart the Pico? Unsaved changes will be lost." : "Restart the Pico?")) {
+    setUnsaved(false); run("reset");
+  }
+};
+$("clearBtn").onclick = () => term.textContent = "";
+$("idleMode").onchange = () => {
+  const on = $("idleMode").value === "on";
+  $("idle").disabled = !on;
+  run(on ? `idle_timeout ${$("idle").value}` : "idle_timeout disable");
+};
+$("idle").onchange = () => { if ($("idleMode").value === "on") run(`idle_timeout ${$("idle").value}`); };
+$("led").onchange = () => run(`led_mode ${$("led").value}`);
+$("log").onchange = () => run(`log_level ${$("log").value}`);
+$("lock").onchange = () => run(`can_lock_rate ${$("lock").value}`);
+$("elm").onchange = () => run(`elm ${elmPrefix}can${$("elm").value}`);
+$("echo").onchange = () => run(`echo ${$("echo").value}`);
+
+const history = []; let hIdx = 0;
+$("prompt").onsubmit = (e) => {
+  e.preventDefault();
+  const cmd = $("input").value.trim();
+  if (!cmd) return;
+  if (!/^wifi (connect|ap) /.test(cmd) && history[history.length - 1] !== cmd) history.push(cmd);
+  hIdx = history.length; $("input").value = "";
+  if (/^reset\b/.test(cmd)) setUnsaved(false);
+  run(cmd);
+};
+$("input").onkeydown = (e) => {
+  if (e.key === "ArrowUp" && hIdx > 0) { $("input").value = history[--hIdx]; e.preventDefault(); }
+  if (e.key === "ArrowDown") { hIdx = Math.min(history.length, hIdx + 1); $("input").value = history[hIdx] || ""; e.preventDefault(); }
+};
+
+setInterval(() => { if ($("auto").checked && !document.hidden) refresh(); }, 3000);
+listen();
+</script>
+</body>
+</html>
