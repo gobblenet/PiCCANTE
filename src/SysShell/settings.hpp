@@ -35,7 +35,8 @@ struct system_settings {
 #pragma pack(pop)
 
 #ifdef WIFI_ENABLED
-#pragma pack(push, 1)
+// Must not be packed: it is stored field by field, and packing misaligns bluetooth_pin.
+// Reading it through a reference then hard-faults on RP2040 (Cortex-M0+).
 struct wifi_settings {
     std::string ssid;
     std::string password;
@@ -47,7 +48,6 @@ struct wifi_settings {
     uint8_t elm_interface; // usb, bt, wifi
     uint32_t bluetooth_pin;
 };
-#pragma pack(pop)
 #endif
 
 bool load_settings();
